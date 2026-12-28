@@ -1,0 +1,67 @@
+﻿import { GuestReviews1798400002000 } from './guest-reviews';
+import { LearningSchema1798400001000 } from './learning-schema';
+import { existsSync, readFileSync } from 'node:fs';
+import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import type { MigrationInterface, QueryRunner } from 'typeorm';
+
+class CreateFlashcardProgress1798400000000 implements MigrationInterface {
+  async up(runner: QueryRunner) {
+    await runner.query(`CREATE TABLE flashcard_progress (
+ word VARCHAR(128) PRIMARY KEY, repetitions INT NOT NULL,
+ days INT NOT NULL, ease DOUBLE NOT NULL, due BIGINT NOT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  }
+  async down(runner: QueryRunner) {
+    await runner.query('DROP TABLE flashcard_progress');
+  }
+}
+
+export function databaseImports() {
+  const test = process.env.NODE_ENV === 'test';
+  if (!test && existsSync('.env')) process.loadEnvFile('.env');
+  const config = ConfigModule.forRoot({ ignoreEnvFile: true });
+  const driver = test ? 'sqlite' : (process.env.DB_DRIVER ?? 'sqlite');
+  if (driver === 'sqlite') return [config];
+  if (driver !== 'mysql') throw new Error('DB_DRIVER must be mysql or sqlite');
+  const { DB_USER, DB_PASSWORD, DB_HOST, DB_NAME, DB_PORT } = process.env;
+  const port = Number(DB_PORT ?? 3306);
+  if (
+    !DB_USER?.trim() ||
+    !DB_PASSWORD ||
+    !DB_NAME?.trim() ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  )
+    throw new Error('Check DB_USER, DB_PASSWORD, DB_NAME and DB_PORT in .env');
+  return [
+    config,
+    TypeOrmModule.forRoot({
+      type: 'mysql',
+      host: DB_HOST ?? '127.0.0.1',
+      port,
+      username: DB_USER,
+      password: DB_PASSWORD,
+      database: DB_NAME,
+      charset: 'utf8mb4',
+      extra: process.env.DB_PUBLIC_KEY_PATH
+        ? {
+            serverPublicKey: readFileSync(
+              process.env.DB_PUBLIC_KEY_PATH,
+              'utf8',
+            ),
+          }
+        : {},
+      synchronize: false,
+      retryAttempts: 2,
+      migrationsTableName: 'vocablearn_migrations',
+      migrations: [
+        CreateFlashcardProgress1798400000000,
+        LearningSchema1798400001000,
+        GuestReviews1798400002000,
+      ],
+      migrationsRun: true,
+    }),
+  ];
+}

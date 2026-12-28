@@ -1,4 +1,4 @@
-# VocabLearn - Backend
+﻿# VocabLearn - Backend
 
 ## 1. Giới thiệu dự án
 
@@ -14,6 +14,24 @@ và quản lý dữ liệu của hệ thống.
 - Đơn vị thực tập: Rikkei IOC
 - Trường: Đại học Phenikaa
 
+## Bản thử nghiệm Flashcard
+
+Dùng Node.js 24 và chạy npm ci trong từng thư mục khi cài lần đầu.
+Mở hai terminal và chạy npm run start:dev trong VocabLearn-BE và npm run dev trong VocabLearn-FE.
+Mở địa chỉ Vite in ra. Vite chuyển tiếp /api đến http://127.0.0.1:3000.
+
+Bộ mẫu có 6 từ. Sau khi xem nghĩa, chọn Đã nhớ hoặc Chưa nhớ.
+Mức 0 là chưa nhớ. Trả lời đúng tăng một mức, tối đa 5.
+Mức 1 đến 5 tương ứng với 1, 3, 7, 14 và 30 ngày.
+Trả lời sai giảm một mức (tối thiểu 0), đưa thẻ về cuối hàng đợi và hẹn sau 24 giờ.
+Lần luyện lại trước hạn chỉ xác nhận đã nhớ hoặc đưa thẻ về cuối hàng đợi.
+Hệ thống ưu tiên thẻ quá hạn lâu nhất, sau đó đến thẻ mới và thẻ luyện lại.
+Một phiên ôn của thẻ kết thúc khi luyện lại đúng hoặc đến hạn kế tiếp.
+
+Tiến độ khách lưu trong guest_reviews, nhận diện bằng cookie trên trình duyệt.
+Xóa cookie sẽ mất liên kết với tiến độ. Dữ liệu thử nghiệm chung cũ được giữ riêng.
+React dùng Fetch API và CSS. Khi triển khai web cần cấu hình chuyển tiếp /api.
+
 ## 3. Công nghệ sử dụng
 
 - Node.js
@@ -23,10 +41,14 @@ và quản lý dữ liệu của hệ thống.
 - Oxlint
 - npm
 
-### Công nghệ dự kiến tích hợp
+### Kết nối dữ liệu
 
 - MySQL
 - TypeORM
+- mysql2 và @nestjs/config
+
+### Dự kiến tích hợp
+
 - JWT
 - Passport
 - Swagger
@@ -56,7 +78,7 @@ và quản lý dữ liệu của hệ thống.
 ### Clone dự án
 
 ```bash
-git clone https://github.com/23010865-huybui/VocabLearn-BE.git
+git clone -b feature/database-connection https://github.com/23010865-huybui/VocabLearn-BE.git
 cd VocabLearn-BE
 ```
 
@@ -72,13 +94,7 @@ npm ci
 npm run start:dev
 ```
 
-Truy cập http://localhost:3000
-
-Kết quả mong đợi:
-
-```text
-Hello World!
-```
+Mở http://127.0.0.1:3000/api/cards để nhận danh sách 6 thẻ dạng JSON. Dùng giao diện Vite để học qua cùng một cookie khách.
 
 ### Build dự án
 
@@ -89,7 +105,9 @@ npm run build
 ### Kiểm thử
 
 ```bash
-npm run test
+npm test -- --runInBand
+npm run test:e2e -- --runInBand
+npm run lint
 ```
 
 ## 6. Cấu trúc thư mục
@@ -97,10 +115,9 @@ npm run test
 ```text
 VocabLearn-BE/
 ├── src/
-│   ├── app.controller.ts
-│   ├── app.controller.spec.ts
+│   ├── database/
+│   ├── modules/reviews/
 │   ├── app.module.ts
-│   ├── app.service.ts
 │   └── main.ts
 ├── test/
 ├── .gitignore
@@ -111,15 +128,24 @@ VocabLearn-BE/
 └── README.md
 ```
 
-## 7. Cơ sở dữ liệu dự kiến
+## 7. Cơ sở dữ liệu
 
 - Hệ quản trị: MySQL 8.0
 - Database: vocablearn_db
 - Port: 3306
 - Character Set: utf8mb4
 
-Phiên bản base code hiện tại chưa tích hợp MySQL
-và có thể khởi chạy độc lập.
+Sao chép .env.example thành .env trong thư mục backend nếu chưa có .env.
+Điền DB_USER và DB_PASSWORD trên máy. Dùng tài khoản có quyền tạo bảng,
+đọc và ghi trong vocablearn_db. Database này cần tồn tại trước khi chạy.
+Nếu MySQL yêu cầu khóa xác thực, đặt DB_PUBLIC_KEY_PATH trỏ tới public_key.pem của đúng máy chủ MySQL. Chỉ dùng khóa công khai.
+Không commit .env. Sau khi thay đổi cấu hình, khởi động lại backend.
+
+Với DB_DRIVER=mysql, TypeORM tự chạy migration lần đầu để tạo
+flashcard_progress, guest_reviews và vocablearn_migrations. synchronize được tắt.
+Nếu kết nối thất bại, ứng dụng báo lỗi. Chọn DB_DRIVER=sqlite để chạy
+cục bộ. Hai chế độ có dữ liệu độc lập và chưa tự chuyển tiến độ qua lại.
+Kiểm thử Jest dùng SQLite trong bộ nhớ.
 
 ## 8. Quy ước quản lý mã nguồn
 
@@ -144,12 +170,43 @@ https://github.com/23010865-huybui/VocabLearn-FE
 
 ## 11. Tiến độ hiện tại
 
-Sprint 1 - Khởi tạo base code.
+Đã triển khai API ôn tập cho khách, lưu tiến độ bằng SQLite hoặc MySQL.
+Đăng nhập, phân quyền và quản lý kho từ vựng vẫn đang chờ triển khai.
+Dùng cùng nhánh frontend feature/flashcard-reviews.
 
-- Khởi tạo dự án NestJS và TypeScript.
-- Thiết lập cấu trúc thư mục.
-- Cấu hình Git và .gitignore.
-- Khởi chạy máy chủ Backend thành công.
+## 12. Sơ đồ dữ liệu học tập
 
-Các chức năng nghiệp vụ sẽ được phát triển trong
-những sprint tiếp theo.
+Migration LearningSchema1798400001000 tạo 15 bảng khi khởi động với MySQL.
+Nếu có bảng trùng tên, migration dừng trước khi tạo nhóm bảng này.
+SQLite khởi tạo cấu trúc tương ứng khi mở ứng dụng.
+Xem định nghĩa cột và khóa trong [learning-schema.ts](src/database/learning-schema.ts).
+
+```mermaid
+erDiagram
+    topics ||--o{ lessons : contains
+    lessons ||--o{ lesson_cards : includes
+    vocabulary ||--o{ lesson_cards : appears_in
+    users ||--o{ notebook_entries : saves
+    vocabulary ||--o{ notebook_entries : describes
+    users ||--o{ review_progress : tracks
+    vocabulary ||--o{ review_progress : schedules
+    users ||--o{ study_sessions : starts
+    lessons ||--o{ study_sessions : covers
+    study_sessions ||--o{ review_events : records
+    lesson_cards ||--o{ review_events : reviewed
+    lessons ||--o{ quizzes : tests
+    quizzes ||--o{ questions : includes
+    questions ||--o{ answer_options : offers
+    answer_options ||--o| answer_keys : correct
+    users ||--o{ quiz_attempts : submits
+    quizzes ||--o{ quiz_attempts : attempted
+    quiz_attempts ||--o{ quiz_answers : contains
+    answer_options ||--o{ quiz_answers : selected
+```
+
+- Mỗi nghĩa của một từ có một mã thẻ riêng. Lịch ôn dùng khóa ghép user_id và card_id.
+- Thời gian lưu dưới dạng mili giây Unix. Phiên có finished_at trống là phiên chưa kết thúc.
+- Mỗi lần đánh giá có một mã sự kiện riêng để phân biệt lần học lại và yêu cầu gửi lại.
+- Mỗi lượt làm chỉ lưu một đáp án cho mỗi câu. Câu hỏi và lượt làm phải thuộc cùng bài kiểm tra.
+- API /api/cards dùng hồ sơ khách trên từng trình duyệt. Dữ liệu cũ không tự chuyển cho người đăng ký đầu tiên.
+  Các bảng mới chuẩn bị cho API tài khoản, học tập và kiểm tra.
