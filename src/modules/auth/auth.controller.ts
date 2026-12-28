@@ -1,0 +1,62 @@
+﻿import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Res,
+  Headers,
+  ForbiddenException,
+  UnauthorizedException,
+  UseGuards,
+  HttpCode,
+  Header,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { AuthService } from './auth.service';
+@Controller('api/auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+  @UseGuards(ThrottlerGuard)
+  @Post('register')
+  register(
+    @Body() body: Record<string, unknown>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.register(body, res);
+  }
+  @UseGuards(ThrottlerGuard)
+  @Post('login')
+  @HttpCode(200)
+  login(
+    @Body() body: Record<string, unknown>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.login(body, res);
+  }
+  @Post('logout') @HttpCode(204) logout(
+    @Headers('cookie') cookie: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.logout(cookie, res);
+  }
+  @Post('refresh') @HttpCode(200) refresh(
+    @Headers('cookie') cookie: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.auth.refresh(cookie, res);
+  }
+  @Get('me') @Header('Cache-Control', 'no-store') async me(
+    @Headers('cookie') cookie: string,
+  ) {
+    return { user: await this.auth.current(cookie) };
+  }
+  @Get('admin/summary') @Header('Cache-Control', 'no-store') async summary(
+    @Headers('cookie') cookie: string,
+  ) {
+    const user = await this.auth.current(cookie);
+    if (!user) throw new UnauthorizedException();
+    if (user.role !== 'admin') throw new ForbiddenException();
+    return this.auth.summary();
+  }
+}

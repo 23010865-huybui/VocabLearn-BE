@@ -1,4 +1,5 @@
-﻿import { GuestReviews1798400002000 } from './guest-reviews';
+﻿import { AuthSessions1798400003000 } from './auth-sessions';
+import { GuestReviews1798400002000 } from './guest-reviews';
 import { LearningSchema1798400001000 } from './learning-schema';
 import { existsSync, readFileSync } from 'node:fs';
 import { ConfigModule } from '@nestjs/config';
@@ -60,6 +61,7 @@ export function databaseImports() {
         CreateFlashcardProgress1798400000000,
         LearningSchema1798400001000,
         GuestReviews1798400002000,
+        AuthSessions1798400003000,
       ],
       migrationsRun: true,
     }),

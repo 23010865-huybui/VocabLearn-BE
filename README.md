@@ -49,7 +49,6 @@ React dùng Fetch API và CSS. Khi triển khai web cần cấu hình chuyển t
 
 ### Dự kiến tích hợp
 
-- JWT
 - Passport
 - Swagger
 
@@ -78,7 +77,7 @@ React dùng Fetch API và CSS. Khi triển khai web cần cấu hình chuyển t
 ### Clone dự án
 
 ```bash
-git clone -b feature/database-connection https://github.com/23010865-huybui/VocabLearn-BE.git
+git clone -b feature/authentication https://github.com/23010865-huybui/VocabLearn-BE.git
 cd VocabLearn-BE
 ```
 
@@ -116,6 +115,7 @@ npm run lint
 VocabLearn-BE/
 ├── src/
 │   ├── database/
+│   ├── modules/auth/
 │   ├── modules/reviews/
 │   ├── app.module.ts
 │   └── main.ts
@@ -171,8 +171,8 @@ https://github.com/23010865-huybui/VocabLearn-FE
 ## 11. Tiến độ hiện tại
 
 Đã triển khai API ôn tập cho khách, lưu tiến độ bằng SQLite hoặc MySQL.
-Đăng nhập, phân quyền và quản lý kho từ vựng vẫn đang chờ triển khai.
-Dùng cùng nhánh frontend feature/flashcard-reviews.
+Đã có tài khoản, quyền quản trị thống kê và lịch ôn riêng. Kho từ vựng vẫn dùng bộ mẫu.
+Dùng cùng nhánh frontend feature/authentication.
 
 ## 12. Sơ đồ dữ liệu học tập
 
@@ -208,5 +208,26 @@ erDiagram
 - Thời gian lưu dưới dạng mili giây Unix. Phiên có finished_at trống là phiên chưa kết thúc.
 - Mỗi lần đánh giá có một mã sự kiện riêng để phân biệt lần học lại và yêu cầu gửi lại.
 - Mỗi lượt làm chỉ lưu một đáp án cho mỗi câu. Câu hỏi và lượt làm phải thuộc cùng bài kiểm tra.
-- API /api/cards dùng hồ sơ khách trên từng trình duyệt. Dữ liệu cũ không tự chuyển cho người đăng ký đầu tiên.
-  Các bảng mới chuẩn bị cho API tài khoản, học tập và kiểm tra.
+- API /api/cards dùng tài khoản khi đăng nhập, nếu không sẽ dùng hồ sơ khách. Dữ liệu cũ không tự chuyển cho người đăng ký đầu tiên.
+  Bộ thẻ mẫu lưu tiến độ tài khoản trong guest_reviews theo khóa user:UUID.
+
+## 13. Tài khoản và phiên đăng nhập
+
+| API | Chức năng |
+|---|---|
+| POST /api/auth/register | Nhận displayName, email, password và đăng nhập ngay với vai trò user |
+| POST /api/auth/login | Nhận email và password |
+| GET /api/auth/me | Trả về hồ sơ hoặc user null khi học với tư cách khách |
+| POST /api/auth/refresh | Cấp JWT mới cho phiên còn hiệu lực |
+| POST /api/auth/logout | Thu hồi phiên hiện tại và xóa cookie |
+| GET /api/auth/admin/summary | Chỉ admin được đọc tổng số tài khoản |
+
+Dùng bcryptjs để băm mật khẩu. Đăng nhập và đăng ký giới hạn 10 yêu cầu mỗi phút
+cho từng địa chỉ IP trên từng đường dẫn. JWT có hạn 15 phút. Phiên có hạn 7 ngày,
+lưu bản băm của refresh token trong auth_sessions. Cookie dùng HttpOnly và SameSite Strict.
+Khi phát triển, khóa JWT mặc định tạo lại lúc khởi động. Đặt JWT_SECRET trong .env
+để duy trì khóa. Production cần HTTPS và khóa ngẫu nhiên từ 32 ký tự trở lên.
+Không đưa khóa vào Git. API đăng ký từ chối trường role. Chưa có giao diện cấp quyền.
+
+Kiểm thử tự động trong test/auth.e2e-spec.ts bao gồm dữ liệu không hợp lệ, email trùng,
+sai mật khẩu, làm mới và thu hồi phiên, quyền admin và tách tiến độ giữa các tài khoản.

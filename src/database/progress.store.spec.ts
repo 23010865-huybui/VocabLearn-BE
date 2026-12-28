@@ -1,7 +1,9 @@
-﻿import { ProgressStore } from './progress.store';
+﻿import { Database } from './database.module';
+import { ProgressStore } from './progress.store';
 import { ConflictException } from '@nestjs/common';
 it('isolates learners and rejects stale updates', async () => {
-  const store = new ProgressStore();
+  const db = new Database();
+  const store = new ProgressStore(db);
   const row = { word: 'habit', level: 1, revision: 1, retryAt: 0, due: 123 };
   try {
     await store.save('a', row);
@@ -16,6 +18,6 @@ it('isolates learners and rejects stale updates', async () => {
     );
     expect(await store.all('a')).toEqual([update]);
   } finally {
-    store.onModuleDestroy();
+    db.onModuleDestroy();
   }
 });

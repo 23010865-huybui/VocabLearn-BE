@@ -1,4 +1,5 @@
-﻿import {
+﻿import { AuthService } from '../auth/auth.service';
+import {
   Body,
   Controller,
   Get,
@@ -20,11 +21,17 @@ function key(token: string) {
 }
 @Controller('api/cards')
 export class ReviewsController {
-  constructor(private readonly service: ReviewsService) {}
-  @Get() deck(
+  constructor(
+    private readonly service: ReviewsService,
+    private readonly auth: AuthService,
+  ) {}
+  @Get() async deck(
     @Headers('cookie') cookie: string,
     @Res({ passthrough: true }) res: Response,
   ) {
+    res.set('Cache-Control', 'no-store');
+    const user = await this.auth.current(cookie);
+    if (user) return this.service.deck('user:' + user.id);
     let id = guest(cookie);
     if (!id) {
       id = randomBytes(32).toString('hex');
@@ -37,7 +44,7 @@ export class ReviewsController {
     res.set('Cache-Control', 'no-store');
     return this.service.deck(key(id));
   }
-  @Post(':word') review(
+  @Post(':word') async review(
     @Headers('cookie') cookie: string,
     @Param('word') word: string,
     @Body('correct') correct: boolean,
@@ -49,6 +56,9 @@ export class ReviewsController {
       revision < 0
     )
       throw new BadRequestException();
+    const user = await this.auth.current(cookie);
+    if (user)
+      return this.service.review('user:' + user.id, word, correct, revision);
     const id = guest(cookie);
     if (!id) throw new ConflictException();
     return this.service.review(key(id), word, correct, revision);
