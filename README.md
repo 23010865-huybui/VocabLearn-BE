@@ -1,5 +1,17 @@
 ﻿# VocabLearn - Backend
 
+## Sprint 1 · Ưu tiên chức năng đề xuất
+
+[Thiết kế dữ liệu, 13 màn hình và đối chiếu FR với kiểm thử](SPRINT-1.md)
+
+[ERD đề xuất và ràng buộc dữ liệu](docs/design.md)
+
+1. Chốt ERD và quy tắc ôn. Hoàn thiện tài khoản, quyền và dữ liệu mẫu (FR-01, 09, 10).
+2. Làm luồng chọn bài → lật thẻ → trả lời → chấm → xem lịch (FR-03, 04, 05, 07, 11). Bắt đầu bằng trắc nghiệm Anh–Việt, sau đó bổ sung các dạng còn lại.
+3. Hoàn thiện thiết lập, sổ tay, thống kê cá nhân và quản trị (FR-02, 06, 08, 12). Kiểm tra luồng trên điện thoại.
+4. Xin duyệt FR-13–16 trước khi triển khai. Để FR-17–18 sau phạm vi chính.
+
+
 ## 1. Giới thiệu dự án
 
 VocabLearn là website hỗ trợ học và ghi nhớ từ vựng tiếng Anh
