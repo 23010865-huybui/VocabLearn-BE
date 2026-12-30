@@ -34,6 +34,18 @@ export class AuthController {
   ) {
     return this.auth.login(body, res);
   }
+  @UseGuards(ThrottlerGuard)
+  @Post('forgot-password')
+  @HttpCode(202)
+  forgot(@Body() body: Record<string, unknown>) {
+    return this.auth.forgot(body?.email);
+  }
+  @UseGuards(ThrottlerGuard)
+  @Post('reset-password')
+  @HttpCode(204)
+  reset(@Body() body: Record<string, unknown>) {
+    return this.auth.reset(body?.token, body?.password);
+  }
   @Post('logout') @HttpCode(204) logout(
     @Headers('cookie') cookie: string,
     @Res({ passthrough: true }) res: Response,

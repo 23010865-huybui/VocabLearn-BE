@@ -1,4 +1,5 @@
-﻿import { sessionTable } from './auth-sessions';
+﻿import { resetTable } from './password-resets';
+import { sessionTable } from './auth-sessions';
 import { schemaSql } from './learning-schema';
 import {
   Injectable,
@@ -29,9 +30,57 @@ export class Database implements OnModuleDestroy {
         guestTable +
         ';' +
         sessionTable.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS') +
+        ';' +
+        resetTable +
         ';COMMIT;',
     );
   }
+  async saveReset(userId: string, tokenHash: string, expires: number) {
+    const suffix = this.mysql
+      ? ' ON DUPLICATE KEY UPDATE token_hash=?, expires_at=?'
+      : ' ON CONFLICT(user_id) DO UPDATE SET token_hash=?, expires_at=?';
+    await this.run(
+      'INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES(?,?,?)' +
+        suffix,
+      [userId, tokenHash, expires, tokenHash, expires],
+    );
+  }
+
+  async consumeReset(userId: string, tokenHash: string, passwordHash: string) {
+    const consume =
+      'DELETE FROM password_resets WHERE user_id=? AND token_hash=? AND expires_at>?';
+    const update = 'UPDATE users SET password_hash=? WHERE id=?';
+    const revoke = 'DELETE FROM auth_sessions WHERE user_id=?';
+    if (this.mysql)
+      return this.mysql.transaction(async (manager) => {
+        const result: { affectedRows: number } = await manager.query(consume, [
+          userId,
+          tokenHash,
+          Date.now(),
+        ]);
+        if (!result.affectedRows) return false;
+        await manager.query(update, [passwordHash, userId]);
+        await manager.query(revoke, [userId]);
+        return true;
+      });
+    const local = this.local!;
+    local.exec('BEGIN IMMEDIATE');
+    try {
+      const used = local
+        .prepare(consume)
+        .run(userId, tokenHash, Date.now()).changes;
+      if (used) {
+        local.prepare(update).run(passwordHash, userId);
+        local.prepare(revoke).run(userId);
+      }
+      local.exec('COMMIT');
+      return Boolean(used);
+    } catch (error) {
+      local.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   onModuleDestroy() {
     this.local?.close();
   }

@@ -3,6 +3,7 @@
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { resetDelivery } from './reset-mail';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { hash, compare } from 'bcryptjs';
@@ -27,6 +28,14 @@ function cookie(raw: string | undefined, name: string) {
 function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
+function validatePassword(password: unknown): asserts password is string {
+  if (
+    typeof password !== 'string' ||
+    password.trim().length < 8 ||
+    Buffer.byteLength(password) > 72
+  )
+    throw new BadRequestException('Invalid password');
+}
 function credentials(input: Record<string, unknown>) {
   const email =
     typeof input?.email === 'string' ? input.email.trim().toLowerCase() : '';
@@ -34,12 +43,10 @@ function credentials(input: Record<string, unknown>) {
   if (
     email.length > 254 ||
     !/^\S+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    email.split('@').length !== 2 ||
-    typeof password !== 'string' ||
-    password.trim().length < 8 ||
-    Buffer.byteLength(password) > 72
+    email.split('@').length !== 2
   )
     throw new BadRequestException();
+  validatePassword(password);
   return { email, password };
 }
 function profile(row: Record<string, unknown>) {
@@ -78,7 +85,46 @@ export class AuthService {
     ]);
     if (!row || !(await compare(password, String(row.password_hash))))
       throw new UnauthorizedException();
-    return this.start(profile(row), res);
+    return this.start(profile(row), res, String(row.password_hash));
+  }
+  async forgot(value: unknown) {
+    const deliver = resetDelivery();
+    const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    const [user] = await this.db.rows(
+      'SELECT id,email FROM users WHERE email=?',
+      [email.slice(0, 255)],
+    );
+    if (user && email.length <= 254) {
+      const token = randomBytes(32).toString('hex');
+      await this.db.saveReset(
+        String(user.id),
+        digest(token),
+        Date.now() + access,
+      );
+      void deliver(String(user.email), token).catch(() => {
+        console.error('Password reset delivery failed');
+      });
+    }
+    return { accepted: true };
+  }
+  async reset(token: unknown, password: unknown) {
+    validatePassword(password);
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token))
+      throw new BadRequestException();
+    const key = digest(token);
+    const [row] = await this.db.rows(
+      'SELECT user_id FROM password_resets WHERE token_hash=? AND expires_at>?',
+      [key, Date.now()],
+    );
+    if (
+      !row ||
+      !(await this.db.consumeReset(
+        String(row.user_id),
+        key,
+        await hash(password, 12),
+      ))
+    )
+      throw new BadRequestException();
   }
   private issue(sid: string, res: Response) {
     res.cookie('vl_access', this.jwt.sign({ sid }, { expiresIn: '15m' }), {
@@ -86,16 +132,28 @@ export class AuthService {
       maxAge: access,
     });
   }
-  private async start(user: ReturnType<typeof profile>, res: Response) {
+  private async start(
+    user: ReturnType<typeof profile>,
+    res: Response,
+    expectedHash?: string,
+  ) {
     const token = randomBytes(32).toString('hex'),
       sid = randomUUID();
     await this.db.run('DELETE FROM auth_sessions WHERE expires_at<=?', [
       Date.now(),
     ]);
-    await this.db.run(
-      'INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)',
-      [sid, user.id, digest(token), Date.now() + week],
+    const created = await this.db.run(
+      'INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) SELECT ?,id,?,? FROM users WHERE id=?' +
+        (expectedHash ? ' AND password_hash=?' : ''),
+      [
+        sid,
+        digest(token),
+        Date.now() + week,
+        user.id,
+        ...(expectedHash ? [expectedHash] : []),
+      ],
     );
+    if (!created) throw new UnauthorizedException();
     this.issue(sid, res);
     res.cookie('vl_refresh', token, { ...options(), maxAge: week });
     return user;

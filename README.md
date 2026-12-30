@@ -173,7 +173,7 @@ Nếu MySQL yêu cầu khóa xác thực, đặt DB_PUBLIC_KEY_PATH trỏ tới 
 Không commit .env. Sau khi thay đổi cấu hình, khởi động lại backend.
 
 Với DB_DRIVER=mysql, TypeORM tự chạy migration lần đầu để tạo
-18 bảng ứng dụng gồm 15 bảng học tập, flashcard_progress, guest_reviews và auth_sessions. TypeORM quản lý riêng vocablearn_migrations. synchronize được tắt.
+19 bảng ứng dụng gồm 15 bảng học tập, flashcard_progress, guest_reviews, auth_sessions và password_resets. TypeORM quản lý riêng vocablearn_migrations. synchronize được tắt.
 Nếu kết nối thất bại, ứng dụng báo lỗi. Chọn DB_DRIVER=sqlite để chạy
 cục bộ. Hai chế độ có dữ liệu độc lập và chưa tự chuyển tiến độ qua lại.
 Kiểm thử Jest dùng SQLite trong bộ nhớ.
@@ -207,7 +207,7 @@ Dùng cùng nhánh frontend feature/sprint1-design.
 
 ## 12. Sơ đồ dữ liệu học tập
 
-Phần này chỉ mô tả 15 bảng học tập. Xem [đủ 18 bảng MySQL](SPRINT-1.md#erd).
+Phần này chỉ mô tả 15 bảng học tập. Xem [đủ 19 bảng MySQL](SPRINT-1.md#erd).
 
 Migration LearningSchema1798400001000 tạo 15 bảng khi khởi động với MySQL.
 Nếu có bảng trùng tên, migration dừng trước khi tạo nhóm bảng này.
@@ -264,3 +264,12 @@ Không đưa khóa vào Git. API đăng ký từ chối trường role. Chưa c�
 
 Kiểm thử tự động trong test/auth.e2e-spec.ts bao gồm dữ liệu không hợp lệ, email trùng,
 sai mật khẩu, làm mới và thu hồi phiên, quyền admin và tách tiến độ giữa các tài khoản.
+
+## FR-17 · Khôi phục mật khẩu trên nhánh feature/forgot-password
+
+Dùng cùng nhánh ở FE và BE. Chọn Đăng nhập → Quên mật khẩu? → nhập email đã đăng ký → Gửi liên kết. Trên máy phát triển không có SMTP, mở liên kết mới nhất trong VocabLearn-BE/.local-mail/reset.txt. Chỉ dùng tài khoản thử trên máy riêng, không chia sẻ tệp. Nhập mật khẩu mới hai lần rồi đăng nhập lại. Liên kết chỉ dùng được một lần trong 15 phút.
+
+- POST /api/auth/forgot-password nhận email, trả 202 dù tài khoản tồn tại hay không. Yêu cầu mới thay thế liên kết cũ.
+- POST /api/auth/reset-password nhận token và password. Trả 204 khi thành công hoặc 400 nếu dữ liệu không hợp lệ. Chỉ lưu bản băm token. Đổi mật khẩu và thu hồi phiên trong cùng giao dịch.
+- FRONTEND_URL mặc định http://127.0.0.1:5173. Khi triển khai, đặt NODE_ENV=production, FRONTEND_URL là địa chỉ HTTPS của FE, cấu hình SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM trong .env của BE. Cổng 465 dùng TLS, 587 dùng STARTTLS. 202 không xác nhận thư đã tới hộp thư.
+- TC-25 nằm trong test/password-reset.e2e-spec.ts, chạy bằng SQLite trong bộ nhớ với thư giả.

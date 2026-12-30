@@ -32,7 +32,7 @@ FR-13–16 là đề xuất (TC-20–24). FR-17–18 là mở rộng (TC-25–26
 <a id="erd"></a>
 ## ERD
 
-MySQL có **18 bảng ứng dụng** theo bốn migration trong [config.ts](src/database/config.ts). Gồm [15 bảng nghiệp vụ](src/database/learning-schema.ts), [guest_reviews](src/database/guest-reviews.ts), [auth_sessions](src/database/auth-sessions.ts) và flashcard_progress. Bảng kỹ thuật vocablearn_migrations được quản lý riêng. Hai bảng độc lập guest_reviews và flashcard_progress không có khóa ngoại. API mẫu dùng guest_reviews. Không suy ra số bảng SQLite từ sơ đồ MySQL.
+Trên nhánh feature/forgot-password, MySQL có **19 bảng ứng dụng** theo năm migration trong [config.ts](src/database/config.ts). Gồm [15 bảng nghiệp vụ](src/database/learning-schema.ts), [guest_reviews](src/database/guest-reviews.ts), [auth_sessions](src/database/auth-sessions.ts), flashcard_progress và [password_resets](src/database/password-resets.ts) của FR-17. Bảng kỹ thuật vocablearn_migrations được quản lý riêng. Hai bảng độc lập guest_reviews và flashcard_progress không có khóa ngoại. API mẫu dùng guest_reviews. Không suy ra số bảng SQLite từ sơ đồ MySQL.
 
 Sơ đồ phản ánh migration hiện có. PK là khóa chính, FK là khóa ngoại, UK là khóa duy nhất. Nhiều cột PK trong cùng bảng tạo một khóa ghép. Mỗi đường nối đi từ một bản ghi cha đến 0 hoặc nhiều bản ghi con, riêng answer_keys tối đa một đáp án đúng cho mỗi câu.
 
@@ -158,6 +158,12 @@ erDiagram
         BIGINT expires_at
     }
     users ||--o{ auth_sessions : user_id
+    users ||--o| password_resets : requests
+    password_resets {
+        VARCHAR user_id PK, FK
+        CHAR token_hash UK
+        BIGINT expires_at
+    }
     guest_reviews {
         VARCHAR learner PK
         VARCHAR word PK
