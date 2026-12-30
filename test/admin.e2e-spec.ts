@@ -22,7 +22,7 @@ it('enforces roles, revokes locked sessions and manages learning content', async
       .expect(201);
     const { body: owner } = await admin
       .post('/api/auth/register')
-      .send({ ...account, email: 'admin@example.test' })
+      .send({ ...account, displayName: 'Admin', email: 'admin@example.test' })
       .expect(201);
     await app
       .get(Database)

@@ -1,8 +1,10 @@
 ﻿import {
   BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { cleanName, nameKey } from '../../database/display-names';
 import { resetDelivery } from './reset-mail';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
@@ -68,14 +70,25 @@ export class AuthService {
   async register(input: Record<string, unknown>, res: Response) {
     const { email, password } = credentials(input);
     const name =
-      typeof input.displayName === 'string' ? input.displayName.trim() : '';
+      typeof input.displayName === 'string' ? cleanName(input.displayName) : '';
     if (!name || name.length > 100 || 'role' in input)
       throw new BadRequestException();
     const id = randomUUID();
-    await this.db.run(
-      'INSERT INTO users(id,email,display_name,password_hash,created_at) VALUES (?,?,?,?,?)',
-      [id, email, name, await hash(password, 12), Date.now()],
-    );
+    try {
+      await this.db.run(
+        'INSERT INTO users(id,email,display_name,display_name_key,password_hash,created_at) VALUES (?,?,?,?,?,?)',
+        [id, email, name, nameKey(name), await hash(password, 12), Date.now()],
+      );
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      const [duplicate] = await this.db.rows(
+        'SELECT id FROM users WHERE email=?',
+        [email],
+      );
+      throw new ConflictException({
+        code: duplicate ? 'EMAIL_TAKEN' : 'DISPLAY_NAME_TAKEN',
+      });
+    }
     return this.start({ id, email, displayName: name, role: 'user' }, res);
   }
   async login(input: Record<string, unknown>, res: Response) {
@@ -179,6 +192,24 @@ export class AuthService {
     const [row] = await this.db.rows(selectUser + 's.id=?', [Date.now(), sid]);
     if (!row) throw new UnauthorizedException();
     return profile(row);
+  }
+  async updateProfile(raw: string, input: Record<string, unknown>) {
+    const user = await this.current(raw);
+    if (!user) throw new UnauthorizedException();
+    if (typeof input?.displayName !== 'string' || Object.keys(input).length !== 1)
+      throw new BadRequestException();
+    const name = cleanName(input.displayName);
+    if (!name || name.length > 100) throw new BadRequestException();
+    try {
+      await this.db.run(
+        'UPDATE users SET display_name=?, display_name_key=? WHERE id=? AND locked=0',
+        [name, nameKey(name), user.id],
+      );
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      throw new ConflictException({ code: 'DISPLAY_NAME_TAKEN' });
+    }
+    return { user: await this.current(raw) };
   }
   async refresh(raw: string, res: Response) {
     const token = cookie(raw, 'vl_refresh');

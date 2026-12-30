@@ -1,4 +1,5 @@
-﻿import { AdminFlags1798400005000 } from './admin-schema';
+﻿import { DisplayNames1798400006000 } from './display-names';
+import { AdminFlags1798400005000 } from './admin-schema';
 import { PasswordResets1798400004000 } from './password-resets';
 import { AuthSessions1798400003000 } from './auth-sessions';
 import { GuestReviews1798400002000 } from './guest-reviews';
@@ -66,6 +67,7 @@ export function databaseImports() {
         AuthSessions1798400003000,
         PasswordResets1798400004000,
         AdminFlags1798400005000,
+        DisplayNames1798400006000,
       ],
       migrationsRun: true,
     }),

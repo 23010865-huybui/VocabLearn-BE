@@ -1,3 +1,4 @@
+import { nameKey } from './database/display-names';
 import { NestFactory } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import { hash } from 'bcryptjs';
@@ -32,8 +33,15 @@ async function seed() {
       return;
     }
     await db.run(
-      "INSERT INTO users(id,email,display_name,password_hash,role,created_at) VALUES(?,?,?,?,'admin',?)",
-      [randomUUID(), email, 'Quản trị viên', await hash(pass, 12), Date.now()],
+      "INSERT INTO users(id,email,display_name,display_name_key,password_hash,role,created_at) VALUES(?,?,?,?,?,'admin',?)",
+      [
+        randomUUID(),
+        email,
+        'Quản trị viên',
+        nameKey('Quản trị viên'),
+        await hash(pass, 12),
+        Date.now(),
+      ],
     );
     console.log('Admin created');
   } finally {

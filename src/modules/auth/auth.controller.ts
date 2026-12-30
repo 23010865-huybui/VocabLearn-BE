@@ -1,6 +1,7 @@
 ﻿import {
   Controller,
   Post,
+  Patch,
   Get,
   Body,
   Res,
@@ -62,6 +63,14 @@ export class AuthController {
     @Headers('cookie') cookie: string,
   ) {
     return { user: await this.auth.current(cookie) };
+  }
+  @Patch('me')
+  @Header('Cache-Control', 'no-store')
+  updateProfile(
+    @Headers('cookie') cookie: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.auth.updateProfile(cookie, body);
   }
   @Get('admin/summary') @Header('Cache-Control', 'no-store') async summary(
     @Headers('cookie') cookie: string,

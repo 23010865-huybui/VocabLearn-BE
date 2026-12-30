@@ -1,4 +1,5 @@
-﻿import { flags } from './admin-schema';
+﻿import { installDisplayNames } from './display-names';
+import { flags } from './admin-schema';
 import { resetTable } from './password-resets';
 import { sessionTable } from './auth-sessions';
 import { schemaSql } from './learning-schema';
@@ -35,6 +36,7 @@ export class Database implements OnModuleDestroy {
         resetTable +
         ';COMMIT;',
     );
+    installDisplayNames(this.local);
     for (const [table, field] of Object.entries(flags)) {
       if (
         !this.local

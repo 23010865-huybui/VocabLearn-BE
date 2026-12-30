@@ -1,6 +1,7 @@
 ﻿import { Test } from '@nestjs/testing';
 import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { compare } from 'bcryptjs';
 import { AppModule } from '../src/app.module';
 import { Database } from '../src/database/database.module';
 let app: INestApplication;
@@ -43,6 +44,7 @@ it('normalizes email, hashes passwords and rejects duplicates and bad passwords'
     .get(Database)
     .rows('SELECT password_hash FROM users WHERE email=?', [account.email]);
   expect(saved.password_hash).not.toEqual(account.password);
+  expect(await compare(account.password, String(saved.password_hash))).toBe(true);
   await api.post('/api/auth/register').send(account).expect(409);
   await api
     .post('/api/auth/login')
@@ -54,7 +56,7 @@ it('renews access and revokes both cookies on logout', async () => {
   const api = request.agent(server);
   const result = await api
     .post('/api/auth/register')
-    .send({ ...account, email: 'session@example.test' })
+    .send({ ...account, displayName: 'session', email: 'session@example.test' })
     .expect(201);
   const cookies = (result.headers['set-cookie'] as unknown as string[]).map(
     (c) => c.split(';')[0],
@@ -81,7 +83,7 @@ it('checks administrator privileges against the database', async () => {
   const email = 'staff@example.test';
   await api
     .post('/api/auth/register')
-    .send({ ...account, email })
+    .send({ ...account, displayName: 'Manager', email })
     .expect(201);
   await api.get(path).expect(403);
   await app
@@ -95,7 +97,11 @@ it('separates guest and account progress on one device and restores it on anothe
   const first = async () =>
     (await api.get('/api/cards').expect(200)).body[0].word;
   expect(await first()).toBe('commute');
-  const login = { ...account, email: 'learning@example.test' };
+  const login = {
+    ...account,
+    displayName: 'learning',
+    email: 'learning@example.test',
+  };
   await api.post('/api/auth/register').send(login).expect(201);
   await api
     .post('/api/cards/commute')
@@ -105,7 +111,7 @@ it('separates guest and account progress on one device and restores it on anothe
   expect(await first()).toBe('commute');
   await api
     .post('/api/auth/register')
-    .send({ ...account, email: 'other@example.test' })
+    .send({ ...account, displayName: 'other', email: 'other@example.test' })
     .expect(201);
   expect(await first()).toBe('commute');
   const other = request.agent(server);
