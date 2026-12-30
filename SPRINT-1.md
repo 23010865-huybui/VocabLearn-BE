@@ -6,7 +6,9 @@ Mở [ERD hiện tại](#erd) và [phác thảo màn hình](#screens). Dữ li�
 
 [Xem ERD đề xuất, từ điển dữ liệu và kịch bản nghiệm thu](docs/design.md)
 
-[13 ảnh màn hình và sơ đồ luồng trong repo FE](https://github.com/23010865-huybui/VocabLearn-FE/blob/9db93601f692d851f744bacabf33ab4a9b6ef1ab/SCREENS.md)
+[22 phác thảo, bản điện thoại, trạng thái và sơ đồ luồng trong repo FE](https://github.com/23010865-huybui/VocabLearn-FE/blob/246d97eede519de3471978ed093804089f7925ac/SCREENS.md)
+
+[Quy tắc nghiệp vụ và 14 quyết định chờ mentor duyệt](docs/business-rules.md)
 
 ## Phạm vi và khoảng trống
 
@@ -29,6 +31,8 @@ FR-13–16 là đề xuất (TC-20–24). FR-17–18 là mở rộng (TC-25–26
 
 <a id="erd"></a>
 ## ERD
+
+MySQL có **18 bảng ứng dụng** theo bốn migration trong [config.ts](src/database/config.ts). Gồm [15 bảng nghiệp vụ](src/database/learning-schema.ts), [guest_reviews](src/database/guest-reviews.ts), [auth_sessions](src/database/auth-sessions.ts) và flashcard_progress. Bảng kỹ thuật vocablearn_migrations được quản lý riêng. Hai bảng độc lập guest_reviews và flashcard_progress không có khóa ngoại. API mẫu dùng guest_reviews. Không suy ra số bảng SQLite từ sơ đồ MySQL.
 
 Sơ đồ phản ánh migration hiện có. PK là khóa chính, FK là khóa ngoại, UK là khóa duy nhất. Nhiều cột PK trong cùng bảng tạo một khóa ghép. Mỗi đường nối đi từ một bản ghi cha đến 0 hoặc nhiều bản ghi con, riêng answer_keys tối đa một đáp án đúng cho mỗi câu.
 
@@ -162,6 +166,13 @@ erDiagram
         BIGINT retry_at
         INT revision
     }
+    flashcard_progress {
+        VARCHAR word PK
+        INT repetitions
+        INT days
+        DOUBLE ease
+        BIGINT due
+    }
 ```
 
 Các ràng buộc ghép cần giữ khi viết truy vấn
@@ -173,23 +184,25 @@ Các ràng buộc ghép cần giữ khi viết truy vấn
 ## Phương án chuyển sang dữ liệu thật cần duyệt
 
 1. Thêm users.status, bảng learning_preferences (user_id PK/FK, cefr, daily_goal) và user_topics (user_id, topic_id làm PK ghép và FK). Bổ sung thời điểm tạo, trạng thái ẩn cho nội dung, phiên âm và dịch ví dụ. Tách danh mục trình độ nếu admin cần chỉnh sửa.
-2. Hiện một card_id biểu diễn một nghĩa. Nếu duyệt FR-14, giữ vocabulary.id cho từ, thêm vocabulary_senses (id PK, vocabulary_id FK, nghĩa, ví dụ, bản dịch). Liên kết thẻ và câu với đúng nghĩa. Hai bài về bank hiển thị hai nghĩa nhưng dùng chung lịch theo người và từ. Rà soát trùng và lập bảng ánh xạ trước khi di chuyển dữ liệu.
+2. Hiện một card_id biểu diễn một nghĩa. Nếu duyệt FR-14, giữ vocabulary.id cho từ, thêm vocabulary_senses (id PK, card_id FK, nghĩa, ví dụ, bản dịch). Liên kết thẻ và câu với đúng nghĩa. Hai bài về bank hiển thị hai nghĩa nhưng dùng chung lịch theo người và từ. Rà soát trùng và lập bảng ánh xạ trước khi di chuyển dữ liệu.
 3. Gắn questions với từ, thêm loại câu và đáp án phù hợp từng loại. Gắn quiz_attempts với study_sessions, kiểm tra cùng người và bài. Lưu câu, lựa chọn, đáp án đúng và câu trả lời tại lúc chấm. Lưu vị trí thẻ vào phiên nếu duyệt FR-13.
-4. Khi nộp, khóa lượt làm theo id và chủ sở hữu. Nếu đã nộp, trả kết quả đã lưu. Trong một giao dịch, ghi đáp án, điểm và cập nhật review_progress một lần theo khóa duy nhất (session_id, vocabulary_id) của bảng ghi nhận lần chấm đầu. Lỗi thì hoàn tác. Lật thẻ và tự đánh giá chỉ ghi sự kiện.
+4. Khi nộp, khóa lượt làm theo id và chủ sở hữu. Nếu đã nộp, trả kết quả đã lưu. Trong một giao dịch, ghi đáp án, điểm và cập nhật review_progress một lần theo khóa duy nhất (session_id, card_id) của bảng ghi nhận lần chấm đầu. Lỗi thì hoàn tác. Lật thẻ và tự đánh giá chỉ ghi sự kiện.
 5. Thêm memory_level và first_graded_at. Đúng tăng một mức, tối đa 5, tương ứng 1, 3, 7, 14, 30 ngày. Sai giảm một mức, tối thiểu 0, luyện lại và hẹn ngày mai. Chưa chấm thì chưa đặt hạn. Lọc due <= hiện tại, sắp theo due rồi mã từ. Xác nhận với mentor quy tắc lấy câu đầu cho cùng từ trong phiên.
 6. Tính ngày theo giờ Việt Nam. Đếm từ đã chấm lần đầu, mức 0–4 đang nhớ, mức 5 thành thạo. Tỷ lệ đúng bỏ lần luyện lại, mẫu số 0 hiện “Chưa có dữ liệu”. Một phiên hoàn tất là một lượt học.
 
 <a id="screens"></a>
 ## Phác thảo màn hình
 
-Luồng chính đi từ 01 → 02 → 03 → 04 → 05 → 06 → 07. Trên điện thoại xếp các vùng theo một cột và giữ nút chính ngay sau nội dung.
+Phần này tóm tắt 13 màn hình chính. Xem liên kết FE đầu trang để xem đủ 22 phác thảo. Mục 14–16 là đăng ký, đổi mật khẩu và tổng quan. Mục 17–20 gồm Việt–Anh, điền từ, nối từ và nghe viết. Mục 21–22 là sửa từ và xem lại bài làm.
+
+Luồng chính đi từ 01 → 02 → 16 → 03 → 04 → 05 → 06 → 07. Trên điện thoại xếp các vùng theo một cột và giữ nút chính ngay sau nội dung.
 
 ### 01 · Tài khoản (FR-01)
 
 ```text
 │ Đăng nhập   /   Đăng ký
 │ Email [             ]   Mật khẩu [       ]
-│ [Đăng nhập]   [Đổi mật khẩu]
+│ [Đăng nhập]   [Tạo tài khoản]
 │ Báo sai thông tin hoặc thời gian chờ
 ```
 
@@ -208,7 +221,7 @@ Luồng chính đi từ 01 → 02 → 03 → 04 → 05 → 06 → 07. Trên đi�
 │ [Tìm từ hoặc nghĩa]  [Du lịch ▾] [B1 ▾]
 │ airport /ˈeəpɔːt/ · danh từ · sân bay
 │ At the airport · Ở sân bay
-│ [Lưu]  [Học bài Sân bay]   1 / 4
+│ [Lưu]  [Học bài Sân bay]   1 / 1
 │ Không có kết quả → [Xóa bộ lọc]
 ```
 

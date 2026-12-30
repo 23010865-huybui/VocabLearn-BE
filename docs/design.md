@@ -2,14 +2,45 @@
 
 [Quay lại hồ sơ nghiệm thu](../SPRINT-1.md). Sơ đồ này dùng để xin duyệt trước khi viết migration. Các bảng đang chạy được mô tả riêng trong hồ sơ.
 
+[Quy tắc và quyết định chờ duyệt](business-rules.md). Ảnh rút gọn chỉ minh họa luồng chính. Sơ đồ Mermaid bên dưới là bản tra cứu khóa.
+
 ![Quan hệ chính của bài học và lịch ôn](erd.png)
 
 ## Khóa và quan hệ cần bổ sung
 
-Giữ các quan hệ hiện tại giữa bài, đề, lựa chọn và đáp án. Sơ đồ sau tập trung vào các thay đổi. Trong giai đoạn đầu, card_id tham chiếu vocabulary.id. Các cột cùng mang PK trong một bảng tạo thành khóa ghép.
+Giữ tên card_id, due và correct theo mã hiện có. due là thời điểm ôn tiếp theo. memory_level là mức nhớ mới, không đồng nhất với số lần lặp repetitions. Hai bảng mẫu độc lập chỉ xuất hiện trong ERD hiện tại. Trong giai đoạn đầu, card_id tham chiếu vocabulary.id. Các cột cùng mang PK trong một bảng tạo thành khóa ghép.
 
 ```mermaid
 erDiagram
+    answer_keys {
+        VARCHAR question_id PK, FK
+        INT option_no FK
+    }
+    answer_options {
+        VARCHAR question_id PK, FK
+        INT option_no PK
+        TEXT content
+    }
+    review_events {
+        VARCHAR id PK
+        VARCHAR session_id FK
+        VARCHAR lesson_id FK
+        VARCHAR card_id FK
+        INT quality
+        BIGINT reviewed_at
+    }
+    notebook_entries {
+        VARCHAR user_id PK, FK
+        VARCHAR card_id PK, FK
+        TEXT note
+        BIGINT saved_at
+    }
+    auth_sessions {
+        VARCHAR id PK
+        VARCHAR user_id FK
+        CHAR token_hash UK
+        BIGINT expires_at
+    }
     users ||--o| learning_preferences : configures
     users ||--o{ user_topics : follows
     topics ||--o{ user_topics : attracts
@@ -31,14 +62,66 @@ erDiagram
     vocabulary ||--o{ first_grades : assessed
     users ||--o{ review_progress : tracks
     vocabulary ||--o{ review_progress : scheduled
+    users ||--o{ auth_sessions : authenticates
+    users ||--o{ notebook_entries : saves
+    vocabulary ||--o{ notebook_entries : bookmarked
+    study_sessions ||--o{ review_events : contains
+    lesson_cards ||--o{ review_events : evaluated
+    questions ||--o{ answer_options : offers
+    answer_options ||--o| answer_keys : selected_key
+    answer_options |o--o{ quiz_answers : selection
+    levels ||--o{ lessons : grades
+    levels ||--o{ vocabulary : classifies
+    levels ||--o{ learning_preferences : preferred
+    levels {
+        string cefr PK
+        bigint hidden_at
+    }
+    topics {
+        string id PK
+        string name UK
+    }
+    vocabulary {
+        string id PK
+        string word
+        string cefr FK
+        string phonetic
+        string example_translation
+    }
+    lessons {
+        string id PK
+        string topic_id FK
+        string cefr FK
+        string description
+        bigint hidden_at
+    }
+    lesson_cards {
+        string lesson_id PK, FK
+        string card_id PK, FK
+        int position_no
+    }
+    study_sessions {
+        string id PK
+        string user_id FK
+        string lesson_id FK
+        int current_position
+        string status
+        bigint finished_at
+    }
+    quizzes {
+        string id PK
+        string lesson_id FK
+    }
     users {
         string id PK
         string email UK
         string status
+        bigint locked_until
+        bigint updated_at
     }
     learning_preferences {
         string user_id PK, FK
-        string cefr
+        string cefr FK
         int daily_goal
     }
     user_topics {
@@ -51,6 +134,10 @@ erDiagram
         string lesson_id FK
         string card_id FK
         string question_type
+        string status
+        string accepted_text
+        string group_id
+        int position_no
     }
     quiz_attempts {
         string id PK
@@ -64,6 +151,8 @@ erDiagram
     quiz_answers {
         string attempt_id PK, FK
         string question_id PK, FK
+        string quiz_id FK
+        int option_no FK
         json response
         json snapshot
         boolean correct
@@ -96,6 +185,14 @@ erDiagram
 | Lần chấm đầu | FK (attempt_id, question_id) trỏ đến quiz_answers, thêm UNIQUE cho cặp này. Kiểm tra lần làm thuộc phiên và câu hỏi đúng từ. Chỉ bản ghi mới của cặp (session_id, card_id) được đổi lịch. |
 | Lịch ôn | Mức từ 0 đến 5. Chỉ tạo dòng khi chấm lần đầu. Lưu thời điểm Unix mili giây, lập chỉ mục (user_id, due, card_id). |
 
+### Quy ước và khóa ghép
+
+- levels dùng mã A1–C2. Lưu trạng thái ẩn thay vì xóa trình độ đã sử dụng. Nội dung quản trị dùng created_at, updated_at, hidden_at. Sơ đồ ưu tiên cột khóa và trường bổ sung.
+- study_sessions.status nhận active, completed hoặc abandoned. Chỉ completed có finished_at và được tính lượt. current_position thuộc FR-13 chờ duyệt. Khi kết thúc sớm mà chưa nộp, dùng abandoned.
+- questions.status nhận draft, published hoặc hidden. Mỗi câu có position_no duy nhất trong đề. Với câu nối, group_id gom các câu con. Câu nhập chữ dùng accepted_text và không cần answer_keys. Câu chọn dùng khóa ghép (question_id, option_no) trỏ tới answer_options.
+- Giữ các khóa ghép và ràng buộc vị trí của [ERD hiện tại](../SPRINT-1.md#erd). Bổ sung UNIQUE(id, lesson_id) tại quizzes để questions(quiz_id, lesson_id) tham chiếu cùng bài. Kiểm tra quyền sở hữu, cùng bài và cùng phiên khi nộp trong giao dịch.
+- Với FR-14, thêm vocabulary_senses có PK id, FK card_id → vocabulary.id và UNIQUE(id, card_id). lesson_cards(sense_id, card_id) tham chiếu cặp đó. Một từ trong mỗi bài chỉ chọn một nghĩa. Chưa áp dụng cho tới khi duyệt.
+
 ## Minh họa khi nghiệm thu
 
 1. A và B cùng học airport ở mức 2. A chỉ lật thẻ nên mức vẫn là 2.
@@ -106,5 +203,5 @@ erDiagram
 ## Điểm cần mentor chốt
 
 - Có dùng câu đầu tiên được chấm theo thứ tự câu trong phiên để cập nhật mức nhớ không?
-- Nếu duyệt FR-14, tách vocabulary_senses(id PK, vocabulary_id FK, meaning, example, translation), thêm sense_id trên lesson_cards và cho câu hỏi dùng nghĩa của thẻ. Ràng buộc nghĩa phải thuộc đúng từ. Giữ lịch theo người và từ.
+- Nếu duyệt FR-14, tách vocabulary_senses(id PK, card_id FK, meaning, example, translation), thêm sense_id trên lesson_cards và cho câu hỏi dùng nghĩa của thẻ. Ràng buộc nghĩa phải thuộc đúng từ. Giữ lịch theo người và từ.
 - Khi chuyển từ bộ mẫu, có giữ tiến độ tài khoản để đối chiếu hay bắt đầu lại sau lần chấm thật đầu tiên? Không tự gán dữ liệu khách cho tài khoản.

@@ -2,7 +2,7 @@
 
 ## Sprint 1 · Ưu tiên chức năng đề xuất
 
-[Thiết kế dữ liệu, 13 màn hình và đối chiếu FR với kiểm thử](SPRINT-1.md)
+[Thiết kế dữ liệu, 22 phác thảo và đối chiếu FR với kiểm thử](SPRINT-1.md)
 
 [ERD đề xuất và ràng buộc dữ liệu](docs/design.md)
 
@@ -11,6 +11,23 @@
 3. Hoàn thiện thiết lập, sổ tay, thống kê cá nhân và quản trị (FR-02, 06, 08, 12). Kiểm tra luồng trên điện thoại.
 4. Xin duyệt FR-13–16 trước khi triển khai. Để FR-17–18 sau phạm vi chính.
 
+
+Xem [quy tắc và câu hỏi cần duyệt](docs/business-rules.md) và [ERD MySQL](SPRINT-1.md#erd).
+
+| Ưu tiên | Phạm vi và tiêu chí kiểm tra |
+|---|---|
+| P0 | FR-01, 09, 10 → 03, 04 → 11, 05, 07. Học viên chọn bài, làm bài và nhận lịch ôn riêng. |
+| P1 | FR-02, 06, 08, 12. Lưu thiết lập, sổ tay và đối chiếu báo cáo với lịch sử. Vẫn thuộc phạm vi chính. |
+| P2 | FR-13–16. Xin duyệt học tiếp, nhiều nghĩa, gửi lại và xem bài cũ. |
+| P3 | FR-17–18. Khôi phục mật khẩu và nhập Excel nếu mở rộng. |
+
+### Cách trình bày bản thiết kế
+
+1. Mở SPRINT-1.md của BE, phân biệt ERD hiện tại và thiết kế đề xuất. Mở SCREENS.md của FE, đi qua 16 → 03 → 04 → 05 → 06 → 07.
+2. Đối chiếu ca hai người học cùng từ và gửi lại một lượt. Ghi quyết định vào bảng trong docs/business-rules.md của BE.
+3. Nếu chạy thử, đăng ký rồi lật một thẻ và tải lại. Bản demo dùng tự đánh giá để đổi lịch trong guest_reviews. Thiết kế chính thức dự kiến chỉ đổi lịch sau khi máy chủ chấm bài.
+
+Nhánh tài liệu là feature/sprint1-design, phát triển từ feature/authentication. Lệnh clone bên dưới dùng sau khi nhánh tài liệu được đẩy lên GitHub. Nếu đã có hai repo local, mở nhánh hiện có bằng `git switch feature/sprint1-design`.
 
 ## 1. Giới thiệu dự án
 
@@ -89,7 +106,7 @@ React dùng Fetch API và CSS. Khi triển khai web cần cấu hình chuyển t
 ### Clone dự án
 
 ```bash
-git clone -b feature/authentication https://github.com/23010865-huybui/VocabLearn-BE.git
+git clone -b feature/sprint1-design https://github.com/23010865-huybui/VocabLearn-BE.git
 cd VocabLearn-BE
 ```
 
@@ -125,6 +142,8 @@ npm run lint
 
 ```text
 VocabLearn-BE/
+├── SPRINT-1.md
+├── docs/
 ├── src/
 │   ├── database/
 │   ├── modules/auth/
@@ -154,7 +173,7 @@ Nếu MySQL yêu cầu khóa xác thực, đặt DB_PUBLIC_KEY_PATH trỏ tới 
 Không commit .env. Sau khi thay đổi cấu hình, khởi động lại backend.
 
 Với DB_DRIVER=mysql, TypeORM tự chạy migration lần đầu để tạo
-flashcard_progress, guest_reviews và vocablearn_migrations. synchronize được tắt.
+18 bảng ứng dụng gồm 15 bảng học tập, flashcard_progress, guest_reviews và auth_sessions. TypeORM quản lý riêng vocablearn_migrations. synchronize được tắt.
 Nếu kết nối thất bại, ứng dụng báo lỗi. Chọn DB_DRIVER=sqlite để chạy
 cục bộ. Hai chế độ có dữ liệu độc lập và chưa tự chuyển tiến độ qua lại.
 Kiểm thử Jest dùng SQLite trong bộ nhớ.
@@ -184,9 +203,11 @@ https://github.com/23010865-huybui/VocabLearn-FE
 
 Đã triển khai API ôn tập cho khách, lưu tiến độ bằng SQLite hoặc MySQL.
 Đã có tài khoản, quyền quản trị thống kê và lịch ôn riêng. Kho từ vựng vẫn dùng bộ mẫu.
-Dùng cùng nhánh frontend feature/authentication.
+Dùng cùng nhánh frontend feature/sprint1-design.
 
 ## 12. Sơ đồ dữ liệu học tập
+
+Phần này chỉ mô tả 15 bảng học tập. Xem [đủ 18 bảng MySQL](SPRINT-1.md#erd).
 
 Migration LearningSchema1798400001000 tạo 15 bảng khi khởi động với MySQL.
 Nếu có bảng trùng tên, migration dừng trước khi tạo nhóm bảng này.
