@@ -2,6 +2,7 @@
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { randomBytes } from 'node:crypto';
+import { AdminController, AdminGuard } from './admin.controller';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { DatabaseModule } from '../../database/database.module';
@@ -21,8 +22,8 @@ import { DatabaseModule } from '../../database/database.module';
       },
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService],
+  controllers: [AuthController, AdminController],
+  providers: [AuthService, AdminGuard],
   exports: [AuthService],
 })
 export class AuthModule {}

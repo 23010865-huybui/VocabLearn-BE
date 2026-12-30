@@ -14,7 +14,7 @@ Mở [ERD hiện tại](#erd) và [phác thảo màn hình](#screens). Dữ li�
 
 | Mã | Đã có trong mã nguồn | Cần hoàn thiện | Ca nghiệm thu |
 |---|---|---|---|
-| FR-01 | Đăng ký, đăng nhập, đăng xuất, làm mới phiên, phân quyền cơ bản | Đổi mật khẩu, chặn tài khoản bị khóa và thu hồi phiên | 01–02 |
+| FR-01 | Đăng ký, đăng nhập, đăng xuất, làm mới phiên, phân quyền, chặn tài khoản bị khóa và thu hồi phiên | Đổi mật khẩu khi đăng nhập | 01–02 |
 | FR-02 | Có trình độ trên từ | Hồ sơ học, mục tiêu ngày, sở thích và gợi ý bài | 03 |
 | FR-03 | Có bảng từ và chủ đề | API tìm từ/nghĩa, lọc, phân trang, phiên âm, bản dịch và giao diện | 04 |
 | FR-04 | Lật và tự đánh giá 6 thẻ mẫu, lưu tiến độ | Chọn bài từ DB, nghe và xử lý thiếu âm thanh, tách đánh giá khỏi điểm | 05–06 |
@@ -22,23 +22,24 @@ Mở [ERD hiện tại](#erd) và [phác thảo màn hình](#screens). Dữ li�
 | FR-06 | Có notebook_entries | API lưu, bỏ lưu, tìm theo tài khoản và giao diện | 09 |
 | FR-07 | Có tính hạn và luyện lại trên bộ mẫu | Dùng câu đã chấm, phân biệt phiên, tạo danh sách chỉ gồm từ đến hạn | 10–12 |
 | FR-08 | Chưa có báo cáo học viên | Đếm từ duy nhất, mức nhớ, tỷ lệ đúng, tiến độ ngày | 13–14 |
-| FR-09 | Có vai trò và kiểm tra quyền ở API tổng hợp | Tìm, khóa, mở khóa và kiểm tra trạng thái mỗi phiên | 15–16 |
-| FR-10 | Có bảng nội dung | CRUD, ẩn, kiểm tra trùng và quản lý trình độ | 17 |
-| FR-11 | Có bảng câu và lựa chọn | Soạn, kiểm tra đáp án, ẩn và giữ lịch sử | 18 |
-| FR-12 | API admin đếm tài khoản | Bổ sung tổng từ, bài và phiên hoàn tất cùng màn hình | 19 |
+| FR-09 | Kiểm tra quyền, tìm, khóa, mở khóa, thu hồi phiên | Lọc ngày tạo | 15–16 |
+| FR-10 | Tạo, sửa, ẩn chủ đề, từ, bài và liên kết thẻ | Quản lý danh mục trình độ riêng | 17 |
+| FR-11 | Soạn trắc nghiệm, kiểm tra đáp án, ẩn và chặn sửa câu đã chấm | Gắn từ và lưu nội dung tại lúc nộp | 18 |
+| FR-12 | Dashboard đếm tài khoản, từ, bài, chủ đề, câu và phiên hoàn tất | Nối phiên học từ bài thật | 19 |
 
 FR-13–16 là đề xuất (TC-20–24). FR-17–18 là mở rộng (TC-25–26). TC-27 kiểm tra xuyên suốt trên điện thoại. Chưa xác nhận đạt các ca Excel.
 
 <a id="erd"></a>
 ## ERD
 
-Trên nhánh feature/forgot-password, MySQL có **19 bảng ứng dụng** theo năm migration trong [config.ts](src/database/config.ts). Gồm [15 bảng nghiệp vụ](src/database/learning-schema.ts), [guest_reviews](src/database/guest-reviews.ts), [auth_sessions](src/database/auth-sessions.ts), flashcard_progress và [password_resets](src/database/password-resets.ts) của FR-17. Bảng kỹ thuật vocablearn_migrations được quản lý riêng. Hai bảng độc lập guest_reviews và flashcard_progress không có khóa ngoại. API mẫu dùng guest_reviews. Không suy ra số bảng SQLite từ sơ đồ MySQL.
+Trên nhánh feature/admin, MySQL có **19 bảng ứng dụng** theo sáu migration trong [config.ts](src/database/config.ts). Gồm [15 bảng nghiệp vụ](src/database/learning-schema.ts), [guest_reviews](src/database/guest-reviews.ts), [auth_sessions](src/database/auth-sessions.ts), flashcard_progress và [password_resets](src/database/password-resets.ts) của FR-17. Bảng kỹ thuật vocablearn_migrations được quản lý riêng. Hai bảng độc lập guest_reviews và flashcard_progress không có khóa ngoại. API mẫu dùng guest_reviews. Không suy ra số bảng SQLite từ sơ đồ MySQL.
 
 Sơ đồ phản ánh migration hiện có. PK là khóa chính, FK là khóa ngoại, UK là khóa duy nhất. Nhiều cột PK trong cùng bảng tạo một khóa ghép. Mỗi đường nối đi từ một bản ghi cha đến 0 hoặc nhiều bản ghi con, riêng answer_keys tối đa một đáp án đúng cho mỗi câu.
 
 ```mermaid
 erDiagram
     users {
+        INT locked
         VARCHAR id PK
         VARCHAR email UK
         VARCHAR password_hash
@@ -47,10 +48,12 @@ erDiagram
         BIGINT created_at
     }
     topics {
+        INT hidden
         VARCHAR id PK
         VARCHAR name UK
     }
     vocabulary {
+        INT hidden
         VARCHAR id PK
         VARCHAR word
         VARCHAR part_of_speech
@@ -60,6 +63,7 @@ erDiagram
         CHAR cefr
     }
     lessons {
+        INT hidden
         VARCHAR id PK
         VARCHAR topic_id FK
         VARCHAR title
@@ -116,6 +120,7 @@ erDiagram
     }
     lessons ||--o{ quizzes : lesson_id
     questions {
+        INT hidden
         VARCHAR id PK
         VARCHAR quiz_id FK
         TEXT prompt

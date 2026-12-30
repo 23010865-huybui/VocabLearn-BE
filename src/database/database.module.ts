@@ -1,4 +1,5 @@
-﻿import { resetTable } from './password-resets';
+﻿import { flags } from './admin-schema';
+import { resetTable } from './password-resets';
 import { sessionTable } from './auth-sessions';
 import { schemaSql } from './learning-schema';
 import {
@@ -34,6 +35,32 @@ export class Database implements OnModuleDestroy {
         resetTable +
         ';COMMIT;',
     );
+    for (const [table, field] of Object.entries(flags)) {
+      if (
+        !this.local
+          .prepare(`PRAGMA table_info(${table})`)
+          .all()
+          .some((c) => c.name === field)
+      )
+        this.local.exec(
+          `ALTER TABLE ${table} ADD COLUMN ${field} INT NOT NULL DEFAULT 0`,
+        );
+    }
+  }
+  async batch(commands: [string, (string | number)[]][]) {
+    if (this.mysql)
+      return this.mysql.transaction(async (manager) => {
+        for (const [sql, args] of commands) await manager.query(sql, args);
+      });
+    const local = this.local!;
+    local.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [sql, args] of commands) local.prepare(sql).run(...args);
+      local.exec('COMMIT');
+    } catch (error) {
+      local.exec('ROLLBACK');
+      throw error;
+    }
   }
   async saveReset(userId: string, tokenHash: string, expires: number) {
     const suffix = this.mysql

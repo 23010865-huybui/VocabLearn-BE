@@ -58,7 +58,7 @@ function profile(row: Record<string, unknown>) {
   };
 }
 const selectUser =
-  'SELECT u.id,u.email,u.display_name,u.role,s.id AS sid FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.expires_at>? AND ';
+  'SELECT u.id,u.email,u.display_name,u.role,s.id AS sid FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE u.locked=0 AND s.expires_at>? AND ';
 @Injectable()
 export class AuthService {
   constructor(
@@ -83,7 +83,11 @@ export class AuthService {
     const [row] = await this.db.rows('SELECT * FROM users WHERE email=?', [
       email,
     ]);
-    if (!row || !(await compare(password, String(row.password_hash))))
+    if (
+      !row ||
+      row.locked ||
+      !(await compare(password, String(row.password_hash)))
+    )
       throw new UnauthorizedException();
     return this.start(profile(row), res, String(row.password_hash));
   }
@@ -143,7 +147,7 @@ export class AuthService {
       Date.now(),
     ]);
     const created = await this.db.run(
-      'INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) SELECT ?,id,?,? FROM users WHERE id=?' +
+      'INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) SELECT ?,id,?,? FROM users WHERE locked=0 AND id=?' +
         (expectedHash ? ' AND password_hash=?' : ''),
       [
         sid,

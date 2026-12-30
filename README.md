@@ -1,5 +1,14 @@
 ﻿# VocabLearn - Backend
 
+## Quản trị · feature/admin
+
+Dùng nhánh feature/admin ở cả hai repo cho phiên bản này. Các hướng dẫn nhánh bên dưới mô tả từng mốc trước đây. Mở http://127.0.0.1:5173 và đăng nhập bằng tài khoản quản trị để mở tổng quan. Tài khoản người học vẫn vào bộ thẻ mẫu.
+
+1. Tạo chủ đề và từ vựng, sau đó chọn từ theo thứ tự trong bài học.
+2. Soạn câu hỏi trắc nghiệm cho bài, chọn đáp án đúng. Có thể sửa hoặc ẩn. Nếu câu đã có lịch sử, hãy ẩn và tạo câu mới.
+3. Tìm người học theo tên, email hoặc trạng thái. Khóa tài khoản thu hồi các phiên đăng nhập. Mở khóa yêu cầu đăng nhập lại.
+4. Thống kê đếm cả nội dung ẩn và chỉ tính phiên học có finished_at. Các lượt học thử không nằm trong chỉ số này. Việc đưa bài do Admin soạn vào giao diện học viên là phần tiếp theo.
+
 ## Sprint 1 · Ưu tiên chức năng đề xuất
 
 [Thiết kế dữ liệu, 22 phác thảo và đối chiếu FR với kiểm thử](SPRINT-1.md)
@@ -273,3 +282,11 @@ Dùng cùng nhánh ở FE và BE. Chọn Đăng nhập → Quên mật khẩu? �
 - POST /api/auth/reset-password nhận token và password. Trả 204 khi thành công hoặc 400 nếu dữ liệu không hợp lệ. Chỉ lưu bản băm token. Đổi mật khẩu và thu hồi phiên trong cùng giao dịch.
 - FRONTEND_URL mặc định http://127.0.0.1:5173. Khi triển khai, đặt NODE_ENV=production, FRONTEND_URL là địa chỉ HTTPS của FE, cấu hình SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM trong .env của BE. Cổng 465 dùng TLS, 587 dùng STARTTLS. 202 không xác nhận thư đã tới hộp thư.
 - TC-25 nằm trong test/password-reset.e2e-spec.ts, chạy bằng SQLite trong bộ nhớ với thư giả.
+
+## Tạo quản trị viên
+
+Đặt ADMIN_EMAIL và ADMIN_PASSWORD (tối thiểu 12 ký tự, tối đa 72 byte) trong .env.admin riêng của BE hoặc biến môi trường. Không chia sẻ tệp. Chạy `npm.cmd run build` và `npm.cmd run seed:admin` trong BE. Lệnh dùng database đã cấu hình, không ghi đè mật khẩu hoặc nâng quyền người dùng trùng email. Sau khi lưu thông tin vào trình quản lý mật khẩu, có thể bỏ tệp khởi tạo khỏi máy.
+
+API /api/admin yêu cầu phiên admin. GET overview trả số liệu. GET users nhận q, page và status (0 hoặc 1). POST users/:id/lock nhận locked dạng boolean. GET content trả danh mục. POST content/:kind tạo hoặc sửa theo id, POST content/:kind/:id/visibility nhận hidden. Các loại hỗ trợ gồm topics, vocabulary, lessons, questions.
+
+Migration AdminFlags1798400005000 bổ sung users.locked và hidden cho bốn bảng nội dung. SQLite tự bổ sung cột tương ứng khi mở database. Không ghi mật khẩu hay bản băm vào phản hồi tài khoản.
