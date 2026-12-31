@@ -1,4 +1,6 @@
-﻿import { installDisplayNames } from './display-names';
+import { installPlatform } from './platform';
+import { installProfileDetails } from './profile-details';
+import { installDisplayNames } from './display-names';
 import { flags } from './admin-schema';
 import { resetTable } from './password-resets';
 import { sessionTable } from './auth-sessions';
@@ -37,6 +39,8 @@ export class Database implements OnModuleDestroy {
         ';COMMIT;',
     );
     installDisplayNames(this.local);
+    installProfileDetails(this.local);
+    installPlatform(this.local);
     for (const [table, field] of Object.entries(flags)) {
       if (
         !this.local
@@ -121,7 +125,7 @@ export class Database implements OnModuleDestroy {
       ? this.mysql.query(sql, values)
       : this.local!.prepare(sql).all(...values);
   }
-  async run(sql: string, values: (string | number)[]) {
+  async run(sql: string, values: (string | number | null)[]) {
     try {
       return this.mysql
         ? (await this.mysql.query<{ affectedRows: number }>(sql, values))

@@ -2,6 +2,26 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTransport } from 'nodemailer';
 
+export function resetFrontend() {
+  const url = new URL(process.env.FRONTEND_URL || 'http://localhost:5173');
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (
+    (process.env.NODE_ENV === 'production' && local) ||
+    (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+  )
+    throw new ServiceUnavailableException();
+  return url.origin;
+}
+
+export function resetLink(token: string) {
+  const frontend = new URL(resetFrontend());
+  const local = ['localhost', '127.0.0.1'].includes(frontend.hostname);
+  const origin = local
+    ? 'http://127.0.0.1:' + (process.env.PORT || 3000)
+    : frontend.origin;
+  return origin + '/api/auth/reset-password#reset=' + token;
+}
+
 export function resetDelivery() {
   const {
     SMTP_HOST,
@@ -14,7 +34,7 @@ export function resetDelivery() {
   } = process.env;
   const port = Number(SMTP_PORT || 587);
   const production = NODE_ENV === 'production';
-  const base = new URL(FRONTEND_URL || 'http://127.0.0.1:5173');
+  const base = new URL(resetFrontend());
   const local = ['localhost', '127.0.0.1'].includes(base.hostname);
   if (
     (production && (!SMTP_HOST || !FRONTEND_URL || local)) ||
@@ -26,7 +46,7 @@ export function resetDelivery() {
     throw new ServiceUnavailableException();
   }
   return async (email: string, token: string) => {
-    const link = base.origin + '/#reset=' + token;
+    const link = resetLink(token);
     if (!SMTP_HOST) {
       await mkdir('.local-mail', { recursive: true, mode: 0o700 });
       await writeFile('.local-mail/reset.txt', link, { mode: 0o600 });

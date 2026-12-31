@@ -56,6 +56,63 @@ it('reserves normalized names under concurrent registration and distinguishes em
       role: 'user',
       email: '3@example.test',
     });
+
+    for (const birthDate of ['2023-02-29', '2099-01-01', '2000-13-32', 'abc'])
+      await api.patch(path).send({ birthDate }).expect(400);
+    await api.patch(path).send({ avatar: 'not-an-image' }).expect(400);
+    const avatar = Buffer.alloc(128 * 128 * 4, 128).toString('base64');
+    await api.patch(path).send({ avatar, birthDate: '2004-02-29' }).expect(200);
+    const saved = await api.get(path).expect(200);
+    expect(saved.body.user.birthDate).toBe('2004-02-29');
+    expect(saved.body.user.avatar === avatar).toBe(true);
+
+    for (const invalid of [
+      { phone: 'abc' },
+      { phone: '123' },
+      { gender: 'invalid' },
+      { hometown: 'a'.repeat(121) },
+    ])
+      await api.patch(path).send(invalid).expect(400);
+    await api
+      .patch(path)
+      .send({
+        phone: '+84 900 000 000',
+        gender: 'other',
+        hometown: '  Hà   Nội ',
+      })
+      .expect(200);
+    expect((await api.get(path)).body.user).toMatchObject({
+      phone: '+84900000000',
+      gender: 'other',
+      hometown: 'Hà Nội',
+      birthDate: '2004-02-29',
+    });
+    await api
+      .patch(path)
+      .send({ phone: '0900000000', gender: 'undisclosed', hometown: 'Huế' })
+      .expect(200);
+    expect((await api.get(path)).body.user).toMatchObject({
+      phone: '0900000000',
+      gender: 'undisclosed',
+      hometown: 'Huế',
+    });
+    const cleared = await api
+      .patch(path)
+      .send({
+        avatar: null,
+        birthDate: null,
+        phone: null,
+        gender: null,
+        hometown: null,
+      })
+      .expect(200);
+    expect(cleared.body.user).toMatchObject({
+      avatar: null,
+      birthDate: null,
+      phone: null,
+      gender: null,
+      hometown: null,
+    });
     await api.get('/api/admin/users').expect(403);
     await api.post('/api/auth/logout').expect(204);
     await api.patch(path).send({ displayName: 'Guest' }).expect(401);

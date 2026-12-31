@@ -1,4 +1,9 @@
-﻿import { DisplayNames1798400006000 } from './display-names';
+import { Platform1798400009000 } from './platform';
+import {
+  ProfileDetails1798400007000,
+  ProfileContact1798400008000,
+} from './profile-details';
+import { DisplayNames1798400006000 } from './display-names';
 import { AdminFlags1798400005000 } from './admin-schema';
 import { PasswordResets1798400004000 } from './password-resets';
 import { AuthSessions1798400003000 } from './auth-sessions';
@@ -9,7 +14,7 @@ import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-class CreateFlashcardProgress1798400000000 implements MigrationInterface {
+export class CreateFlashcardProgress1798400000000 implements MigrationInterface {
   async up(runner: QueryRunner) {
     await runner.query(`CREATE TABLE flashcard_progress (
  word VARCHAR(128) PRIMARY KEY, repetitions INT NOT NULL,
@@ -68,6 +73,9 @@ export function databaseImports() {
         PasswordResets1798400004000,
         AdminFlags1798400005000,
         DisplayNames1798400006000,
+        ProfileDetails1798400007000,
+        ProfileContact1798400008000,
+        Platform1798400009000,
       ],
       migrationsRun: true,
     }),

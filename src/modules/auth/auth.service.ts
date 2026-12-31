@@ -104,6 +104,31 @@ export class AuthService {
       throw new UnauthorizedException();
     return this.start(profile(row), res, String(row.password_hash));
   }
+
+  async changePassword(raw: string, old: unknown, password: unknown) {
+    const user = await this.current(raw);
+    if (!user) throw new UnauthorizedException();
+    validatePassword(password);
+    const [row] = await this.db.rows(
+      'SELECT password_hash FROM users WHERE id=?',
+      [user.id],
+    );
+    if (
+      typeof old !== 'string' ||
+      old === password ||
+      !(await compare(old, String(row.password_hash)))
+    )
+      throw new BadRequestException();
+    if (
+      !(await this.db.run(
+        'UPDATE users SET password_hash=? WHERE id=? AND password_hash=? AND locked=0',
+        [await hash(password, 12), user.id, String(row.password_hash)],
+      ))
+    )
+      throw new ConflictException();
+    await this.db.run('DELETE FROM auth_sessions WHERE user_id=?', [user.id]);
+    await this.db.run('DELETE FROM password_resets WHERE user_id=?', [user.id]);
+  }
   async forgot(value: unknown) {
     const deliver = resetDelivery();
     const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -193,23 +218,134 @@ export class AuthService {
     if (!row) throw new UnauthorizedException();
     return profile(row);
   }
+
+  async myProfile(raw: string) {
+    const user = await this.current(raw);
+    if (!user) return null;
+    const [row] = await this.db.rows(
+      'SELECT birth_date,avatar_rgba,phone,gender,hometown FROM users WHERE id=? AND locked=0',
+      [user.id],
+    );
+    if (!row) throw new UnauthorizedException();
+    return {
+      ...user,
+      birthDate: row.birth_date,
+      avatar: row.avatar_rgba,
+      phone: row.phone,
+      gender: row.gender,
+      hometown: row.hometown,
+    };
+  }
   async updateProfile(raw: string, input: Record<string, unknown>) {
     const user = await this.current(raw);
     if (!user) throw new UnauthorizedException();
-    if (typeof input?.displayName !== 'string' || Object.keys(input).length !== 1)
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      !Object.keys(input).length ||
+      Object.keys(input).some(
+        (k) =>
+          ![
+            'displayName',
+            'birthDate',
+            'avatar',
+            'phone',
+            'gender',
+            'hometown',
+          ].includes(k),
+      )
+    )
       throw new BadRequestException();
-    const name = cleanName(input.displayName);
-    if (!name || name.length > 100) throw new BadRequestException();
+    const fields: string[] = [];
+    const values: (string | null)[] = [];
+    if ('displayName' in input) {
+      const name =
+        typeof input.displayName === 'string'
+          ? cleanName(input.displayName)
+          : '';
+      if (!name || name.length > 100) throw new BadRequestException();
+      fields.push('display_name=?', 'display_name_key=?');
+      values.push(name, nameKey(name));
+    }
+
+    if ('phone' in input) {
+      const value = input.phone;
+      if (value !== null && typeof value !== 'string')
+        throw new BadRequestException({ code: 'INVALID_PHONE' });
+      const phone = value?.trim().replace(/[ ().-]/g, '') || null;
+      if (
+        (value?.trim() && !phone) ||
+        (phone && !/^(?:0[1-9][0-9]{8,9}|[+][1-9][0-9]{7,14})$/.test(phone))
+      )
+        throw new BadRequestException({ code: 'INVALID_PHONE' });
+      fields.push('phone=?');
+      values.push(phone);
+    }
+    if ('gender' in input) {
+      const gender = input.gender;
+      if (
+        gender !== null &&
+        (typeof gender !== 'string' ||
+          !['male', 'female', 'other', 'undisclosed'].includes(gender))
+      )
+        throw new BadRequestException({ code: 'INVALID_GENDER' });
+      fields.push('gender=?');
+      values.push(gender);
+    }
+    if ('hometown' in input) {
+      const value = input.hometown;
+      if (
+        value !== null &&
+        (typeof value !== 'string' ||
+          value.length > 120 ||
+          /[\x00-\x1f]/.test(value))
+      )
+        throw new BadRequestException({ code: 'INVALID_HOMETOWN' });
+      fields.push('hometown=?');
+      values.push(value ? cleanName(value) || null : null);
+    }
+    if ('birthDate' in input) {
+      const date = input.birthDate;
+      const today = new Date(Date.now() + 7 * 3600000)
+        .toISOString()
+        .slice(0, 10);
+      if (
+        date !== null &&
+        (typeof date !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          date < '1900-01-01' ||
+          date > today ||
+          !Number.isFinite(Date.parse(date)) ||
+          new Date(date).toISOString().slice(0, 10) !== date)
+      )
+        throw new BadRequestException({ code: 'INVALID_DATE' });
+      fields.push('birth_date=?');
+      values.push(date);
+    }
+    if ('avatar' in input) {
+      // Only 128x128 RGBA pixels. Never store uploaded files or remote URLs.
+      const image = input.avatar;
+      if (
+        image !== null &&
+        (typeof image !== 'string' ||
+          image.length !== 87384 ||
+          Buffer.from(image, 'base64').length !== 128 * 128 * 4 ||
+          Buffer.from(image, 'base64').toString('base64') !== image)
+      )
+        throw new BadRequestException({ code: 'INVALID_AVATAR' });
+      fields.push('avatar_rgba=?');
+      values.push(image);
+    }
     try {
       await this.db.run(
-        'UPDATE users SET display_name=?, display_name_key=? WHERE id=? AND locked=0',
-        [name, nameKey(name), user.id],
+        'UPDATE users SET ' + fields.join(',') + ' WHERE id=? AND locked=0',
+        [...values, user.id],
       );
     } catch (error) {
       if (!(error instanceof ConflictException)) throw error;
       throw new ConflictException({ code: 'DISPLAY_NAME_TAKEN' });
     }
-    return { user: await this.current(raw) };
+    return { user: await this.myProfile(raw) };
   }
   async refresh(raw: string, res: Response) {
     const token = cookie(raw, 'vl_refresh');

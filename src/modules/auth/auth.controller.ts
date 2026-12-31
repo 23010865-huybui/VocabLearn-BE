@@ -2,6 +2,7 @@
   Controller,
   Post,
   Patch,
+  Redirect,
   Get,
   Body,
   Res,
@@ -15,6 +16,7 @@
 import type { Response } from 'express';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
+import { resetFrontend } from './reset-mail';
 @Controller('api/auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
@@ -36,10 +38,29 @@ export class AuthController {
     return this.auth.login(body, res);
   }
   @UseGuards(ThrottlerGuard)
+  @Post('change-password')
+  @HttpCode(204)
+  async changePassword(
+    @Headers('cookie') raw: string,
+    @Body() b: Record<string, unknown>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.changePassword(raw, b?.current, b?.password);
+    await this.auth.logout(raw, res);
+  }
+  @UseGuards(ThrottlerGuard)
   @Post('forgot-password')
   @HttpCode(202)
   forgot(@Body() body: Record<string, unknown>) {
     return this.auth.forgot(body?.email);
+  }
+  // The browser carries the fragment through the redirect. GET never consumes it.
+  @Get('reset-password')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Redirect()
+  resetForm() {
+    return { url: resetFrontend() + '/', statusCode: 302 };
   }
   @UseGuards(ThrottlerGuard)
   @Post('reset-password')
@@ -62,7 +83,7 @@ export class AuthController {
   @Get('me') @Header('Cache-Control', 'no-store') async me(
     @Headers('cookie') cookie: string,
   ) {
-    return { user: await this.auth.current(cookie) };
+    return { user: await this.auth.myProfile(cookie) };
   }
   @Patch('me')
   @Header('Cache-Control', 'no-store')
