@@ -76,7 +76,7 @@ it('seed, 5 modes, permissions, scoped collections, grading, achievements and mo
           title: 'Exam',
           difficulty: 'B1',
           lesson_id: lesson,
-          amount: 1,
+          amount: 2,
           seconds: 90,
         })
         .expect(201)
@@ -142,6 +142,22 @@ it('seed, 5 modes, permissions, scoped collections, grading, achievements and mo
       .expect(201);
     const panel = (await admin.get('/api/manage').expect(200)).body;
     expect(panel.history).toHaveLength(6);
+    // Both answers count, but only the linked question may schedule a review.
+    await admin.post('/api/manage/questions').send({
+      quiz_id: quiz,
+      prompt: 'General question',
+      choices: ['yes', 'no'],
+      correct: 1,
+      explanation: 'yes',
+    }).expect(201);
+    const mixed = (await b.post('/api/learn/start')
+      .send({ lesson, mode: 'custom', quiz }).expect(201)).body;
+    expect(mixed.tasks).toHaveLength(2);
+    const graded = (await b.post('/api/learn/submit')
+      .send({ id: mixed.id, answers: ['yes', 'yes'] }).expect(201)).body;
+    expect(graded.score).toBe(2);
+    const reviews = (await b.get('/api/learn').expect(200)).body.reviews;
+    expect(reviews).toEqual([expect.objectContaining({ card_id: card })]);
     expect(panel.users[0]).not.toHaveProperty('password_hash');
     await admin
       .post('/api/manage/feedbacks')
