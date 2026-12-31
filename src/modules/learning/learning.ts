@@ -211,7 +211,7 @@ export class Learning {
     if (mode === 'custom') {
       if (!quiz) throw new BadRequestException();
       const rows = await this.db.rows(
-        'SELECT q.id,q.prompt,q.explanation,m.card_id,a.content,a.option_no,k.option_no AS solution FROM questions q LEFT JOIN question_words m ON m.question_id=q.id JOIN answer_options a ON a.question_id=q.id JOIN answer_keys k ON k.question_id=q.id WHERE q.hidden=0 AND q.quiz_id=?',
+        'SELECT q.id,q.prompt,q.explanation,q.card_id,a.content,a.option_no,k.option_no AS solution FROM questions q JOIN answer_options a ON a.question_id=q.id JOIN answer_keys k ON k.question_id=q.id WHERE q.hidden=0 AND q.quiz_id=?',
         [String(quiz.id)],
       );
       for (const key of new Set(rows.map((x) => x.id))) {

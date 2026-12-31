@@ -54,7 +54,7 @@ export class ManageController {
       cards: await db.rows('SELECT * FROM lesson_cards ORDER BY position_no'),
       quizzes: await db.rows('SELECT * FROM quizzes ORDER BY title'),
       questions: await db.rows(
-        'SELECT q.*,m.card_id FROM questions q LEFT JOIN question_words m ON m.question_id=q.id ORDER BY prompt',
+        'SELECT q.* FROM questions q ORDER BY prompt',
       ),
       options: await db.rows(
         'SELECT o.*,k.option_no AS solution FROM answer_options o JOIN answer_keys k ON k.question_id=o.question_id ORDER BY o.option_no',
@@ -293,7 +293,7 @@ export class ManageController {
           ),
         );
 
-        commands.push(['DELETE FROM question_words WHERE question_id=?', [id]]);
+        commands.push(['UPDATE questions SET card_id=NULL WHERE id=?', [id]]);
         if (b.card_id) {
           const card = str(b.card_id, 36);
           if (
@@ -306,8 +306,8 @@ export class ManageController {
           )
             throw new BadRequestException();
           commands.push([
-            'INSERT INTO question_words(question_id,card_id) VALUES(?,?)',
-            [id, card],
+            'UPDATE questions SET card_id=? WHERE id=?',
+            [card, id],
           ]);
         }
         choices.forEach((c, i) =>

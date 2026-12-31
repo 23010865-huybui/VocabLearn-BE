@@ -259,8 +259,8 @@ async function connectQuestions(db: Database) {
     for (let j = 0; j < 10; j++) {
       const word = data.split('\n\n')[i].split('\n')[j + 1].split('|')[0];
       commands.push([
-        'INSERT INTO question_words(question_id,card_id) SELECT q.id,c.card_id FROM questions q JOIN quizzes z ON z.id=q.quiz_id JOIN lesson_cards c ON c.lesson_id=z.lesson_id JOIN vocabulary v ON v.id=c.card_id WHERE q.id=? AND v.word=? ORDER BY c.position_no LIMIT 1',
-        ['q-' + i + '-' + j, word],
+        'UPDATE questions SET card_id=(SELECT c.card_id FROM quizzes z JOIN lesson_cards c ON c.lesson_id=z.lesson_id JOIN vocabulary v ON v.id=c.card_id WHERE z.id=questions.quiz_id AND v.word=? ORDER BY c.position_no LIMIT 1) WHERE id=? AND card_id IS NULL',
+        [word, 'q-' + i + '-' + j],
       ]);
     }
   await db.batch(commands);

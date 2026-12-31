@@ -92,7 +92,7 @@ export const views = {
 };
 export function platformDDL(mysql: boolean) {
   return [
-    ...Object.entries(platformTables).map(
+    ...Object.entries(platformTables).filter(([name]) => mysql || name !== 'question_words').map(
       ([k, v]) =>
         'CREATE TABLE IF NOT EXISTS ' +
         k +
@@ -122,6 +122,7 @@ export function installPlatform(db: DatabaseSync) {
         db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + type);
   }
   for (const sql of platformDDL(false)) db.exec(sql);
+  migrateQuestionCards(db);
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_learning_user_time ON learning_progress(user_id,studied)',
   );
@@ -150,5 +151,39 @@ export class Platform1798400009000 implements MigrationInterface {
     for (const [table, cols] of Object.entries(additions))
       for (const name of Object.keys(cols))
         await r.query('ALTER TABLE ' + table + ' DROP COLUMN ' + name);
+  }
+}
+
+
+export function migrateQuestionCards(db: DatabaseSync) {
+  db.exec('SAVEPOINT question_cards');
+  try {
+    if (!db.prepare('PRAGMA table_info(questions)').all().some(c => c.name === 'card_id'))
+      db.exec('ALTER TABLE questions ADD COLUMN card_id VARCHAR(36) REFERENCES vocabulary(id) ON DELETE SET NULL');
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='question_words'").get()) {
+      db.exec('UPDATE questions SET card_id=(SELECT card_id FROM question_words WHERE question_id=questions.id) WHERE card_id IS NULL');
+      db.exec('DROP TABLE question_words');
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_questions_card ON questions(card_id)');
+    db.exec('RELEASE question_cards');
+  } catch (e) {
+    db.exec('ROLLBACK TO question_cards; RELEASE question_cards');
+    throw e;
+  }
+}
+
+export class QuestionCards1798400010000 implements MigrationInterface {
+  async up(r: QueryRunner) {
+    if (!(await r.hasColumn('questions', 'card_id')))
+      await r.query('ALTER TABLE questions ADD COLUMN card_id VARCHAR(36) NULL, ADD CONSTRAINT fk_questions_card FOREIGN KEY (card_id) REFERENCES vocabulary(id) ON DELETE SET NULL');
+    if (await r.hasTable('question_words')) {
+      await r.query('UPDATE questions q JOIN question_words m ON m.question_id=q.id SET q.card_id=m.card_id WHERE q.card_id IS NULL');
+      await r.query('DROP TABLE question_words');
+    }
+  }
+  async down(r: QueryRunner) {
+    await r.query('CREATE TABLE question_words (' + platformTables.question_words + ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    await r.query('INSERT INTO question_words SELECT id,card_id FROM questions WHERE card_id IS NOT NULL');
+    await r.query('ALTER TABLE questions DROP FOREIGN KEY fk_questions_card, DROP COLUMN card_id');
   }
 }

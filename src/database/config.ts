@@ -1,4 +1,4 @@
-import { Platform1798400009000 } from './platform';
+import { Platform1798400009000, QuestionCards1798400010000 } from './platform';
 import {
   ProfileDetails1798400007000,
   ProfileContact1798400008000,
@@ -76,6 +76,7 @@ export function databaseImports() {
         ProfileDetails1798400007000,
         ProfileContact1798400008000,
         Platform1798400009000,
+        QuestionCards1798400010000,
       ],
       migrationsRun: true,
     }),

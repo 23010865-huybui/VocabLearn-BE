@@ -130,7 +130,7 @@ export class AdminController {
       'SELECT lesson_id,card_id FROM lesson_cards ORDER BY position_no',
     );
     const questions = await this.db.rows(
-      'SELECT q.id,q.prompt,q.hidden,z.lesson_id FROM questions q JOIN quizzes z ON z.id=q.quiz_id ORDER BY q.prompt',
+      'SELECT q.id,q.prompt,q.card_id,q.hidden,z.lesson_id FROM questions q JOIN quizzes z ON z.id=q.quiz_id ORDER BY q.prompt',
     );
     const options = await this.db.rows(
       'SELECT a.question_id,a.content,a.option_no,k.option_no AS correct_no FROM answer_options a LEFT JOIN answer_keys k ON k.question_id=a.question_id ORDER BY a.option_no',
@@ -367,6 +367,17 @@ export class AdminController {
           : 'INSERT INTO questions(prompt,quiz_id,id) VALUES(?,?,?)',
         [prompt, quizId, id],
       ]);
+      const linked = body.card_id === undefined && edit
+        ? (await this.db.rows('SELECT card_id FROM questions WHERE id=?', [id]))[0]?.card_id
+        : body.card_id;
+      if (linked) {
+        const card = field(linked, 36);
+        if (!(await this.db.rows('SELECT 1 FROM lesson_cards WHERE lesson_id=? AND card_id=?', [lesson, card])).length)
+          throw new BadRequestException();
+        commands.push(['UPDATE questions SET card_id=? WHERE id=?', [card, id]]);
+      } else if (edit) {
+        commands.push(['UPDATE questions SET card_id=NULL WHERE id=?', [id]]);
+      }
       choices.forEach((choice, index) =>
         commands.push([
           'INSERT INTO answer_options(question_id,option_no,content) VALUES(?,?,?)',

@@ -81,16 +81,25 @@ it('seed, 5 modes, permissions, scoped collections, grading, achievements and mo
         })
         .expect(201)
     ).body.id;
+    const foreign = initial.words.find((w: {lesson_id: string; id: string}) => w.lesson_id !== lesson &&
+      !initial.words.some((x: {lesson_id: string; id: string}) => x.lesson_id === lesson && x.id === w.id));
+    expect(foreign).toBeDefined();
+    await admin.post('/api/manage/questions').send({
+      quiz_id: quiz, card_id: foreign.id, prompt: 'Wrong lesson', choices: ['yes','no'], correct: 1, explanation: 'yes',
+    }).expect(400);
     await admin
       .post('/api/manage/questions')
       .send({
         quiz_id: quiz,
+        card_id: card,
         prompt: 'Test',
         choices: ['yes', 'no'],
         correct: 1,
         explanation: 'yes',
       })
       .expect(201);
+    expect(await db.rows('SELECT card_id FROM questions WHERE quiz_id=?', [quiz])).toEqual([{card_id:card}]);
+    expect((await db.rows("SELECT COUNT(*) AS n FROM questions WHERE id LIKE 'q-%' AND card_id IS NOT NULL"))[0].n).toBe(100);
     for (const mode of [
       'meaning',
       'reverse',
